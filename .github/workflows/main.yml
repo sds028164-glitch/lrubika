@@ -1,0 +1,47 @@
+name: Azure VM Chrome Test
+on:
+  workflow_dispatch:
+
+jobs:
+  azure-vm-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Login to Azure
+        uses: azure/login@v1
+        with:
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
+
+      - name: Start VM
+        run: |
+          echo "Starting VM..."
+          az vm start --resource-group ${{ secrets.AZ_RG }} --name ${{ secrets.AZ_VM_NAME }}
+
+      - name: Wait for VM
+        run: |
+          echo "Waiting for VM to boot..."
+          sleep 60
+
+      - name: Run Chrome installation + test script
+        run: |
+          az vm run-command invoke \
+            --resource-group ${{ secrets.AZ_RG }} \
+            --name ${{ secrets.AZ_VM_NAME }} \
+            --command-id RunPowerShellScript \
+            --scripts @"
+            Write-Host 'Installing Google Chrome...'
+            $Installer = 'chrome_installer.exe'
+            Invoke-WebRequest -Uri 'https://dl.google.com/chrome/install/latest/chrome_installer.exe' -OutFile $Installer
+            Start-Process -FilePath $Installer -Args '/silent /install' -Wait
+            Write-Host 'Chrome installed successfully!'
+            Start-Sleep -Seconds 5
+            Write-Host 'Opening about:version test...'
+            Start-Process 'chrome.exe' 'about:version'
+            "@
+
+      - name: Stop VM
+        run: |
+          echo "Stopping VM..."
+          az vm deallocate --resource-group ${{ secrets.AZ_RG }} --name ${{ secrets.AZ_VM_NAME }}
